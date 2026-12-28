@@ -1,0 +1,187 @@
+c
+import { askGemini } from "./gemini.js";
+
+const input = document.getElementById("userInput");
+const messages = document.getElementById("messages");
+const welcome = document.getElementById("welcome");
+const historyBox = document.getElementById("chatHistory");
+const typing = document.getElementById("typing");
+const sendBtn = document.getElementById("sendBtn");
+
+let chats = JSON.parse(localStorage.getItem("nexoraChats") || "[]");
+let currentChat = null;
+
+function saveChats() {
+    localStorage.setItem("nexoraChats", JSON.stringify(chats));
+}
+
+function newChat() {
+    currentChat = {
+        id: Date.now(),
+        title: "New Chat",
+        messages: []
+    };
+
+    chats.unshift(currentChat);
+    saveChats();
+    showChat();
+    loadHistory();
+}
+
+function displayMessage(role, content) {
+    welcome.style.display = "none";
+
+    const box = document.createElement("div");
+    box.className = `message ${role}`;
+
+    const heading = document.createElement("strong");
+    heading.textContent = role === "user" ? "You" : "NEXORA AI";
+
+    const text = document.createElement("div");
+    text.textContent = content;
+
+    box.append(heading, document.createElement("br"), text);
+
+    if (role === "model") {
+        const copy = document.createElement("button");
+        copy.className = "copy-btn";
+        copy.textContent = "Copy response";
+
+        copy.onclick = async () => {
+            try {
+                await navigator.clipboard.writeText(content);
+                copy.textContent = "Copied!";
+            } catch {
+                copy.textContent = "Copy unavailable";
+            }
+        };
+
+        box.appendChild(copy);
+    }
+
+    messages.appendChild(box);
+    messages.scrollTop = messages.scrollHeight;
+}
+
+function showChat() {
+    messages.replaceChildren();
+
+    if (!currentChat || currentChat.messages.length === 0) {
+        welcome.style.display = "block";
+        return;
+    }
+
+    welcome.style.display = "none";
+
+    currentChat.messages.forEach(message => {
+        displayMessage(message.role, message.content);
+    });
+}
+
+function loadHistory() {
+    historyBox.replaceChildren();
+
+    chats.forEach(chat => {
+        const item = document.createElement("div");
+        item.className = "history-item";
+        item.textContent = chat.title;
+
+        if (currentChat && currentChat.id === chat.id) {
+            item.classList.add("active");
+        }
+
+        item.onclick = () => {
+            currentChat = chat;
+            showChat();
+            loadHistory();
+        };
+
+        historyBox.appendChild(item);
+    });
+}
+
+async function sendMessage(message) {
+    if (!currentChat) newChat();
+
+    const previousHistory = currentChat.messages.map(item => ({
+        role: item.role,
+        content: item.content
+    }));
+
+    currentChat.messages.push({
+        role: "user",
+        content: message
+    });
+
+    if (currentChat.messages.length === 1) {
+        currentChat.title = message.slice(0, 30);
+    }
+
+    displayMessage("user", message);
+    saveChats();
+    loadHistory();
+
+    typing.style.display = "block";
+    sendBtn.disabled = true;
+
+    try {
+        const reply = await askGemini(message, previousHistory);
+
+        currentChat.messages.push({
+            role: "model",
+            content: reply
+        });
+
+        displayMessage("model", reply);
+        saveChats();
+
+    } catch (error) {
+        displayMessage("model", "Error: " + error.message);
+    } finally {
+        typing.style.display = "none";
+        sendBtn.disabled = false;
+    }
+}
+
+document.getElementById("chatForm").addEventListener("submit", event => {
+    event.preventDefault();
+
+    const message = input.value.trim();
+
+    if (!message) return;
+
+    input.value = "";
+    sendMessage(message);
+});
+
+document.getElementById("newChat").onclick = newChat;
+
+document.getElementById("themeBtn").onclick = () => {
+    document.body.classList.toggle("light");
+};
+
+document.getElementById("menuBtn").onclick = () => {
+    document.getElementById("sidebar").classList.toggle("show");
+};
+
+document.querySelectorAll(".suggestions button").forEach(button => {
+    button.onclick = () => {
+        input.value = button.textContent;
+        document.getElementById("chatForm").requestSubmit();
+    };
+});
+
+input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        document.getElementById("chatForm").requestSubmit();
+    }
+});
+
+if (chats.length > 0) {
+    currentChat = chats[0];
+    showChat();
+    loadHistory();
+} else {
+    newChat();
+}

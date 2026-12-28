@@ -1,0 +1,7 @@
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+[remote "origin"]
+	url = https://github.com/srushthiileger/NEXORA-AI-2
+	fetch = +refs/heads/*:refs/remotes/origin/*
